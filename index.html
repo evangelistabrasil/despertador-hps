@@ -216,6 +216,12 @@ tailwind.config = {
           </div>
         </div>
       </form>
+      <div class="mt-4 pt-4 border-t border-slate-800/80 flex flex-wrap items-center gap-2.5">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Jornada prevista/dia</span>
+        <input id="workday" type="text" placeholder="auto" title="Horas por dia (ex: 8 ou 8:30). Vazio = calcula pelos horários" class="w-24 bg-slate-950 border border-slate-700/90 rounded-xl px-3 py-2 font-mono text-sm text-white outline-none">
+        <button id="btn-workauto" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300 transition">Automática</button>
+        <span id="workday-info" class="text-xs text-slate-500"></span>
+      </div>
     </div>
 
     <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl">
@@ -244,7 +250,7 @@ tailwind.config = {
 </main>
 
 <script>
-const KEYS = { SCHED:'dp_sched_v6', DAYS:'dp_days_v6', HIST:'dp_hist_v6', FLASH:'dp_flash_v6', TRIG:'dp_trig_v6', THEME:'dp_theme_v6' };
+const KEYS = { SCHED:'dp_sched_v6', DAYS:'dp_days_v6', HIST:'dp_hist_v6', FLASH:'dp_flash_v6', TRIG:'dp_trig_v6', THEME:'dp_theme_v6', WORK:'dp_work_v6' };
 const DEFAULTS = [
   { id:'def-1', name:'Entrada / Manhã',     time:'08:00', enabled:true },
   { id:'def-2', name:'Saída / Almoço',      time:'12:00', enabled:true },
@@ -260,7 +266,7 @@ const THEMES = ['esmeralda','azul','ambar','roxo','rosa'];
 let st = {
   schedules:[], days:[1,2,3,4,5], histByDate:{}, triggered:{}, flash:'white', theme:'esmeralda',
   snooze:null, activeAlert:null, vibInt:null, wl:null, wlWanted:false,
-  lastDateKey:null, keepAlive:false, audioCtx:null, voiceOut:false, recog:null
+  lastDateKey:null, keepAlive:false, audioCtx:null, voiceOut:false, recog:null, workdayMin:0
 };
 
 // ---------- utils ----------
@@ -284,6 +290,7 @@ function load(){
     st.triggered = JSON.parse(localStorage.getItem(KEYS.TRIG))  || {};
     st.flash     = localStorage.getItem(KEYS.FLASH) || 'white';
     st.theme     = localStorage.getItem(KEYS.THEME) || 'esmeralda';
+    st.workdayMin= parseInt(localStorage.getItem(KEYS.WORK))||0;
   }catch(e){ st.schedules = JSON.parse(JSON.stringify(DEFAULTS)); }
   st.lastDateKey = dateKey();
 }
@@ -293,6 +300,7 @@ function saveHist(){ localStorage.setItem(KEYS.HIST, JSON.stringify(st.histByDat
 function saveTrig(){ localStorage.setItem(KEYS.TRIG, JSON.stringify(st.triggered)); }
 function saveFlash(){ localStorage.setItem(KEYS.FLASH, st.flash); }
 function saveTheme(){ localStorage.setItem(KEYS.THEME, st.theme); }
+function saveWork(){ localStorage.setItem(KEYS.WORK, String(st.workdayMin)); }
 
 // ---------- tema ----------
 function applyTheme(t){ if(!THEMES.includes(t)) return false; st.theme=t; document.documentElement.setAttribute('data-theme',t); document.getElementById('theme-select').value=t; saveTheme(); return true; }
@@ -432,9 +440,12 @@ function clearHist(){ const k=dateKey(); if(!(st.histByDate[k]||[]).length){toas
 
 // ---------- IA: cálculos ----------
 function expectedDailyMin(){
+  if(st.workdayMin>0) return st.workdayMin;
   const t=st.schedules.filter(s=>s.enabled).map(s=>minutesFromHMS(s.time+':00')).sort((a,b)=>a-b);
   let w=0; for(let i=0;i+1<t.length;i+=2) w+=t[i+1]-t[i]; return w;
 }
+function parseHours(v){ v=String(v).trim().toLowerCase().replace('h',':').replace(/[^0-9:]/g,''); if(!v)return 0; const p=v.split(':'); const h=parseInt(p[0]||'0'),m=parseInt(p[1]||'0'); return (isNaN(h)?0:h)*60+(isNaN(m)?0:m); }
+function updateWorkdayInfo(){ const el=document.getElementById('workday-info'); if(!el)return; const exp=expectedDailyMin(); el.textContent = st.workdayMin>0 ? `fixa em ${fmtMin(st.workdayMin)}` : `automática: ${fmtMin(exp)} (pelos horários)`; }
 function workedMinFromRecords(recs){
   const t=recs.map(r=>minutesFromHMS(r.actualTime)).sort((a,b)=>a-b);
   let w=0; for(let i=0;i+1<t.length;i+=2) w+=t[i+1]-t[i];
@@ -497,6 +508,13 @@ function handleCommand(raw){
     const n=findNext(new Date()); st.snooze=null;
     const r = n ? recordPunch(n.name.replace(' (Soneca)',''), n.scheduledTime,'Assistente') : recordPunch('Ponto Avulso','--:--','Assistente');
     tick(); return addMsg(`✅ Registrei "${r.name}" às ${r.actual} (${r.label}).`);
+  }
+  // jornada prevista
+  if(q.includes('jornada')||q.includes('carga horaria')){
+    if(q.includes('auto')){ st.workdayMin=0; saveWork(); document.getElementById('workday').value=''; updateWorkdayInfo(); return addMsg('Jornada definida como automática (calculada pelos seus horários).'); }
+    const mt=q.match(/(\d{1,2})(?:[:h](\d{1,2}))?/);
+    if(mt){ const min=parseInt(mt[1])*60+(mt[2]?parseInt(mt[2]):0); st.workdayMin=min; saveWork(); const wd=document.getElementById('workday'); if(wd) wd.value=Math.floor(min/60)+':'+pad(min%60); updateWorkdayInfo(); return addMsg(`Jornada prevista definida em ${fmtMin(min)}/dia. Agora o banco de horas usa esse valor.`); }
+    return addMsg('Diga por exemplo "jornada 8h", "jornada 8:30" ou "jornada automática".');
   }
   // banco de horas
   if(q.includes('banco')||q.includes('saldo')||(q.includes('horas')&&(q.includes('mes')||q.includes('semana')||q.includes('total')))) return addMsg(timeBank());
@@ -632,7 +650,11 @@ function init(){
   document.getElementById('btn-quick-snooze').addEventListener('click',()=>{ const n=findNext(new Date()), base=n?n.name.replace(' (Soneca)',''):'Ponto Adiado', until=Date.now()+5*60*1000; st.snooze={id:n?n.id:'man',name:base,scheduledTime:hm(new Date(until)),ts:until}; toast(`Soneca de 5 min para "${base}".`,'warning'); tick(); });
 
   document.getElementById('add-form').addEventListener('submit',e=>{ e.preventDefault(); const nm=document.getElementById('add-name'), tm=document.getElementById('add-time'); const name=nm.value.trim(), time=tm.value; if(!name||!time)return; st.schedules.push({id:'c'+Date.now(),name,time,enabled:true}); saveSched(); renderSched(); tick(); nm.value=''; toast(`Horário "${name}" (${time}) adicionado!`,'success'); });
-  document.getElementById('btn-restore').addEventListener('click',()=>{ st.schedules=JSON.parse(JSON.stringify(DEFAULTS)); saveSched(); renderSched(); tick(); toast('Horários padrão restaurados!','success'); });
+  document.getElementById('btn-restore').addEventListener('click',()=>{ st.schedules=JSON.parse(JSON.stringify(DEFAULTS)); saveSched(); renderSched(); tick(); updateWorkdayInfo(); toast('Horários padrão restaurados!','success'); });
+
+  const wd=document.getElementById('workday'); wd.value = st.workdayMin>0 ? (Math.floor(st.workdayMin/60)+':'+pad(st.workdayMin%60)) : ''; updateWorkdayInfo();
+  wd.addEventListener('change',()=>{ st.workdayMin=parseHours(wd.value); saveWork(); updateWorkdayInfo(); toast(st.workdayMin>0?`Jornada prevista: ${fmtMin(st.workdayMin)}/dia.`:'Jornada automática (pelos horários).','info'); });
+  document.getElementById('btn-workauto').addEventListener('click',()=>{ st.workdayMin=0; saveWork(); wd.value=''; updateWorkdayInfo(); toast('Jornada automática ativada.','info'); });
 
   // chat
   document.getElementById('chat-form').addEventListener('submit',e=>{ e.preventDefault(); const inp=document.getElementById('chat-input'); const v=inp.value.trim(); if(!v)return; addMsg(v,'me'); inp.value=''; handleCommand(v); });
