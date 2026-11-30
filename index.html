@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark" data-theme="esmeralda">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#090d16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Despertador HPS com IA — controle de jornada e ponto, com assistente offline. Made by Evangelista P. Silva.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Despertador HPS com IA</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: { extend: {
+    fontFamily: { sans: ['Inter','sans-serif'], mono: ['JetBrains Mono','monospace'] },
+    animation: { 'pulse-fast': 'pulse 0.8s cubic-bezier(0.4,0,0.6,1) infinite' }
+  } }
+};
+</script>
+<style>
+  :root { --bg:#090d16; --accent:#10b981; --accent2:#06b6d4; }
+  html[data-theme="azul"]   { --bg:#0a0f1a; --accent:#3b82f6; --accent2:#22d3ee; }
+  html[data-theme="ambar"]  { --bg:#0f0c08; --accent:#f59e0b; --accent2:#fbbf24; }
+  html[data-theme="roxo"]   { --bg:#0d0a16; --accent:#8b5cf6; --accent2:#d946ef; }
+  html[data-theme="rosa"]   { --bg:#120a10; --accent:#ec4899; --accent2:#f472b6; }
+  body { background:var(--bg); color:#f1f5f9; -webkit-tap-highlight-color:transparent; transition:background .3s; }
+  input[type="time"]::-webkit-calendar-picker-indicator { filter:invert(1) brightness(.9); cursor:pointer; }
+  ::-webkit-scrollbar { width:6px; height:6px; }
+  ::-webkit-scrollbar-track { background:#0f172a; }
+  ::-webkit-scrollbar-thumb { background:#334155; border-radius:9999px; }
+  .a-text  { color:var(--accent)!important; }
+  .a-text2 { color:var(--accent2)!important; }
+  .a-bg    { background:var(--accent)!important; color:#06120c!important; }
+  .a-grad  { background-image:linear-gradient(to bottom right,var(--accent),var(--accent2))!important; }
+  .a-gradr { background-image:linear-gradient(to right,var(--accent2),var(--accent))!important; }
+  @keyframes fWhite { 0%,49%{background:#fff;color:#090d16;} 50%,100%{background:#090d16;color:#fff;} }
+  @keyframes fAmber { 0%,49%{background:#fff;color:#090d16;} 50%,100%{background:#f59e0b;color:#090d16;} }
+  @keyframes fFast  { 0%,32%{background:#fff;color:#090d16;} 33%,65%{background:#e11d48;color:#fff;} 66%,100%{background:#000;color:#fff;} }
+  .flash-white { animation:fWhite .55s infinite steps(1,end); }
+  .flash-amber { animation:fAmber .6s infinite steps(1,end); }
+  .flash-fast  { animation:fFast .36s infinite steps(1,end); }
+</style>
+</head>
+<body class="min-h-screen antialiased selection:bg-emerald-500 selection:text-slate-950 pb-14">
+
+<div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+<!-- ALERTA EM TELA CHEIA -->
+<div id="alert" class="fixed inset-0 z-50 hidden flex-col items-center justify-between p-6 sm:p-10 select-none flash-white">
+  <div class="w-full max-w-2xl flex items-center justify-between bg-black/40 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/20">
+    <span class="text-xs sm:text-sm font-bold uppercase tracking-widest">Alerta Silencioso • Vibração</span>
+    <span id="alert-clock" class="font-mono font-bold text-base sm:text-lg">00:00:00</span>
+  </div>
+  <div class="text-center my-auto max-w-2xl w-full bg-black/50 backdrop-blur-md p-6 sm:p-10 rounded-3xl border-2 border-white/30 shadow-2xl">
+    <div class="inline-flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-white text-red-600 mb-6 shadow-lg animate-pulse-fast">
+      <i data-lucide="alarm-clock" class="w-10 h-10 sm:w-12 sm:h-12 stroke-[2.5]"></i>
+    </div>
+    <p class="text-sm sm:text-base font-bold uppercase tracking-widest mb-2">Hora de Bater o Ponto</p>
+    <h2 id="alert-name" class="text-3xl sm:text-5xl font-extrabold tracking-tight mb-3">Entrada / Manhã</h2>
+    <div class="inline-block bg-white/15 px-5 py-2 rounded-xl border border-white/20">
+      <span class="text-sm sm:text-base opacity-80 mr-2">Previsto:</span>
+      <span id="alert-time" class="font-mono text-2xl sm:text-3xl font-extrabold">08:00</span>
+    </div>
+  </div>
+  <div class="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <button id="btn-snooze" type="button" class="w-full py-5 px-6 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[.98] text-white border-2 border-white/40 font-bold text-lg flex items-center justify-center gap-3 shadow-xl transition">
+      <i data-lucide="clock-4" class="w-7 h-7 text-amber-400"></i><span>Soneca 5 min</span>
+    </button>
+    <button id="btn-register" type="button" class="a-bg w-full py-5 px-6 rounded-2xl active:scale-[.98] border-2 border-white font-extrabold text-lg flex items-center justify-center gap-3 shadow-xl transition">
+      <i data-lucide="check-circle-2" class="w-7 h-7 stroke-[2.5]"></i><span>Confirmar Ponto</span>
+    </button>
+  </div>
+</div>
+
+<!-- HEADER -->
+<header class="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/80">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="a-grad w-10 h-10 rounded-xl flex items-center justify-center text-slate-950 shadow-lg">
+        <i data-lucide="fingerprint" class="w-6 h-6 stroke-[2.2]"></i>
+      </div>
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white leading-none">Despertador HPS <span class="a-text">com IA</span></h1>
+        <p class="text-xs text-slate-400 mt-1">Alerta visual • controle de jornada • IA offline</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap">
+      <button id="btn-lock" type="button" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition active:scale-95">
+        <span id="lock-dot" class="w-2 h-2 rounded-full bg-slate-950"></span><span id="lock-text">Ativar Tela Bloqueada</span>
+      </button>
+      <button id="btn-wakelock" type="button" title="Mantém a tela acesa com o app aberto" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 flex items-center gap-2 transition">
+        <span id="wl-dot" class="w-2 h-2 rounded-full bg-slate-500"></span><span class="hidden sm:inline">Tela Acesa:</span><span id="wl-status" class="font-semibold">Off</span>
+      </button>
+      <button id="btn-ics" type="button" title="Exportar para o alarme/calendário do sistema" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition">
+        <i data-lucide="calendar-plus" class="w-3.5 h-3.5 text-indigo-400"></i><span class="hidden sm:inline">Alarme (.ics)</span>
+      </button>
+      <button id="btn-test" type="button" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition">
+        <i data-lucide="zap" class="w-3.5 h-3.5"></i><span>Testar</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+
+  <!-- SEÇÃO 1: RELÓGIO + PRÓXIMO PONTO -->
+  <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-7 flex flex-col justify-between shadow-xl">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-xs font-semibold mb-3 a-text">
+            <span class="w-1.5 h-1.5 rounded-full animate-pulse a-bg"></span>Relógio Sincronizado
+          </span>
+          <div id="clock" class="a-text font-mono text-4xl sm:text-6xl font-extrabold tracking-tight tabular-nums">00:00:00</div>
+          <p id="date" class="text-sm sm:text-base text-slate-400 mt-1.5 capitalize">Carregando...</p>
+        </div>
+        <div id="today-badge" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 text-right">Verificando...</div>
+      </div>
+      <div class="mt-6 pt-5 border-t border-slate-800/80">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Dias Ativos da Semana</span>
+          <span id="days-summary" class="text-xs text-slate-500">Seg a Sex</span>
+        </div>
+        <div id="weekdays" class="grid grid-cols-7 gap-1.5 sm:gap-2.5"></div>
+      </div>
+    </div>
+
+    <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 flex flex-col justify-between shadow-xl relative overflow-hidden">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider a-text flex items-center gap-1.5"><i data-lucide="timer" class="w-4 h-4"></i>Próximo Ponto</span>
+          <span id="snooze-badge" class="hidden px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold">Soneca Ativa</span>
+        </div>
+        <h2 id="next-name" class="text-xl sm:text-2xl font-bold text-white truncate">Entrada / Manhã</h2>
+        <div class="flex items-baseline gap-3 mt-1">
+          <span class="text-xs text-slate-400">Programado:</span><span id="next-time" class="a-text2 font-mono text-lg font-bold">08:00</span>
+        </div>
+        <div class="mt-4 bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between text-xs text-slate-400 mb-1"><span>Tempo restante</span><span id="next-pct" class="a-text font-mono font-semibold">0%</span></div>
+          <div id="countdown" class="a-text font-mono text-3xl sm:text-4xl font-extrabold tabular-nums tracking-tight">00:00:00</div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mt-3"><div id="progress" class="a-gradr h-full rounded-full transition-all duration-500" style="width:0%"></div></div>
+        </div>
+      </div>
+      <div class="mt-5 grid grid-cols-2 gap-2.5">
+        <button id="btn-quick-reg" type="button" class="a-bg w-full py-3 px-4 rounded-xl active:scale-[.98] font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition"><i data-lucide="check-circle" class="w-4 h-4 stroke-[2.5]"></i><span>Registrar Agora</span></button>
+        <button id="btn-quick-snooze" type="button" class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[.98] text-slate-200 border border-slate-700 font-semibold text-sm flex items-center justify-center gap-2 transition"><i data-lucide="clock-4" class="w-4 h-4 text-amber-400"></i><span>Soneca 5 min</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SEÇÃO IA: ASSISTENTE OFFLINE -->
+  <section class="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div>
+        <h3 class="text-lg font-bold text-white flex items-center gap-2"><i data-lucide="sparkles" class="w-5 h-5 a-text"></i>Assistente (IA Offline)</h3>
+        <p class="text-xs text-slate-400 mt-0.5">Pergunte por texto ou voz: resumo do dia, banco de horas, registrar ponto, trocar tema…</p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <label class="flex items-center gap-1.5 text-xs text-slate-300 bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 cursor-pointer">
+          <i data-lucide="volume-2" class="w-3.5 h-3.5 a-text"></i>
+          <input id="voice-out" type="checkbox" class="accent-emerald-500"> Falar respostas
+        </label>
+        <select id="theme-select" title="Tema do app" class="bg-slate-800 border border-slate-700 text-white text-xs rounded-xl px-2.5 py-2 outline-none">
+          <option value="esmeralda">Tema: Esmeralda</option>
+          <option value="azul">Tema: Azul</option>
+          <option value="ambar">Tema: Âmbar</option>
+          <option value="roxo">Tema: Roxo</option>
+          <option value="rosa">Tema: Rosa</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="chat" class="space-y-2.5 max-h-72 overflow-y-auto pr-1 mb-3 bg-slate-950/60 border border-slate-800/80 rounded-2xl p-3"></div>
+
+    <div class="flex flex-wrap gap-1.5 mb-3" id="chips"></div>
+
+    <form id="chat-form" class="flex gap-2">
+      <button id="btn-mic" type="button" title="Falar" class="shrink-0 w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex items-center justify-center transition"><i data-lucide="mic" class="w-4 h-4"></i></button>
+      <input id="chat-input" type="text" autocomplete="off" placeholder="Ex: resumo do dia, banco de horas, tema azul..." class="flex-1 bg-slate-950 border border-slate-700/90 focus:border-slate-600 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition">
+      <button type="submit" class="a-bg shrink-0 px-4 rounded-xl font-bold text-sm flex items-center gap-1.5 transition active:scale-95"><i data-lucide="send" class="w-4 h-4"></i></button>
+    </form>
+  </section>
+
+  <!-- SEÇÃO 2: HORÁRIOS + HISTÓRICO -->
+  <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h3 class="text-lg font-bold text-white flex items-center gap-2"><i data-lucide="calendar-clock" class="w-5 h-5 a-text2"></i>Horários de Ponto</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Edite horário e nome, ative/desative, adicione ou exclua</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <select id="flash-style" title="Estilo do flash visual" class="bg-slate-800 border border-slate-700 text-white text-xs rounded-xl px-2.5 py-2 outline-none">
+            <option value="white">Flash Branco</option>
+            <option value="amber">Flash Âmbar</option>
+            <option value="fast">Pulso Rápido</option>
+          </select>
+          <button id="btn-restore" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Padrão</span></button>
+        </div>
+      </div>
+      <div id="schedules" class="space-y-3"></div>
+      <form id="add-form" class="mt-5 pt-5 border-t border-slate-800/80">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Adicionar Horário</label>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input id="add-name" type="text" required placeholder="Ex: Café, Hora Extra..." class="flex-1 bg-slate-950 border border-slate-700/90 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition">
+          <div class="flex gap-2.5">
+            <input id="add-time" type="time" required value="15:30" class="bg-slate-950 border border-slate-700/90 rounded-xl px-3.5 py-2.5 font-mono text-sm text-white outline-none transition">
+            <button type="submit" class="a-bg px-4 py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition whitespace-nowrap"><i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i><span>Adicionar</span></button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+        <div>
+          <h3 class="text-lg font-bold text-white flex items-center gap-2"><i data-lucide="history" class="w-5 h-5 a-text"></i>Registros de Hoje</h3>
+          <p id="hist-label" class="text-xs text-slate-400 mt-0.5">Pontos batidos hoje</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-copy" type="button" title="Copiar resumo" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition"><i data-lucide="copy" class="w-3.5 h-3.5 a-text2"></i><span>Copiar</span></button>
+          <button id="btn-clear" type="button" title="Limpar registros de hoje" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-red-950/60 border border-slate-700 hover:border-red-500/40 text-xs font-medium text-slate-300 hover:text-red-300 flex items-center gap-1.5 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>Limpar</span></button>
+        </div>
+      </div>
+      <div id="history" class="space-y-3 max-h-[460px] overflow-y-auto pr-1"></div>
+    </div>
+  </section>
+
+  <footer class="bg-slate-900/50 border border-slate-800/70 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-400">
+    <div class="flex items-start sm:items-center gap-2.5">
+      <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0"></i>
+      <span><strong class="text-slate-200">Tela bloqueada:</strong> toque em <em>"Ativar Tela Bloqueada"</em> antes de travar o celular para receber o alerta com a tela apagada.</span>
+    </div>
+    <span class="text-slate-500 whitespace-nowrap font-mono">100% Local • Offline • IA interna</span>
+  </footer>
+  <p class="text-center text-xs text-slate-500 pt-1">Made by <span class="a-text font-semibold">Evangelista P. Silva</span></p>
+</main>
+
+<script>
+const KEYS = { SCHED:'dp_sched_v6', DAYS:'dp_days_v6', HIST:'dp_hist_v6', FLASH:'dp_flash_v6', TRIG:'dp_trig_v6', THEME:'dp_theme_v6' };
+const DEFAULTS = [
+  { id:'def-1', name:'Entrada / Manhã',     time:'08:00', enabled:true },
+  { id:'def-2', name:'Saída / Almoço',      time:'12:00', enabled:true },
+  { id:'def-3', name:'Volta / Almoço',      time:'13:00', enabled:true },
+  { id:'def-4', name:'Saída / Expediente',  time:'18:00', enabled:true }
+];
+const WD = [
+  {i:1,s:'Seg',f:'Segunda-feira'},{i:2,s:'Ter',f:'Terça-feira'},{i:3,s:'Qua',f:'Quarta-feira'},
+  {i:4,s:'Qui',f:'Quinta-feira'},{i:5,s:'Sex',f:'Sexta-feira'},{i:6,s:'Sáb',f:'Sábado'},{i:0,s:'Dom',f:'Domingo'}
+];
+const THEMES = ['esmeralda','azul','ambar','roxo','rosa'];
+
+let st = {
+  schedules:[], days:[1,2,3,4,5], histByDate:{}, triggered:{}, flash:'white', theme:'esmeralda',
+  snooze:null, activeAlert:null, vibInt:null, wl:null, wlWanted:false,
+  lastDateKey:null, keepAlive:false, audioCtx:null, voiceOut:false, recog:null
+};
+
+// ---------- utils ----------
+const pad = n => String(n).padStart(2,'0');
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
+function dateKey(d=new Date()){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function hms(d){ return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
+function hm(d){ return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function dur(ms){ if(ms<=0)return'00:00:00'; const t=Math.floor(ms/1000); return `${pad(Math.floor(t/3600))}:${pad(Math.floor(t%3600/60))}:${pad(t%60)}`; }
+function timeToday(str, base=new Date()){ const [h,m]=str.split(':').map(Number); const d=new Date(base); d.setHours(h,m,0,0); return d; }
+function esc(s){ return String(s).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function minutesFromHMS(s){ const p=s.split(':').map(Number); return p[0]*60+p[1]+(p[2]||0)/60; }
+function fmtMin(m){ const neg=m<0; m=Math.abs(Math.round(m)); return `${neg?'-':''}${Math.floor(m/60)}h${pad(m%60)}`; }
+
+// ---------- persistência ----------
+function load(){
+  try{
+    st.schedules = JSON.parse(localStorage.getItem(KEYS.SCHED)) || JSON.parse(JSON.stringify(DEFAULTS));
+    st.days      = JSON.parse(localStorage.getItem(KEYS.DAYS))  || [1,2,3,4,5];
+    st.histByDate= JSON.parse(localStorage.getItem(KEYS.HIST))  || {};
+    st.triggered = JSON.parse(localStorage.getItem(KEYS.TRIG))  || {};
+    st.flash     = localStorage.getItem(KEYS.FLASH) || 'white';
+    st.theme     = localStorage.getItem(KEYS.THEME) || 'esmeralda';
+  }catch(e){ st.schedules = JSON.parse(JSON.stringify(DEFAULTS)); }
+  st.lastDateKey = dateKey();
+}
+function saveSched(){ st.schedules.sort((a,b)=>a.time.localeCompare(b.time)); localStorage.setItem(KEYS.SCHED, JSON.stringify(st.schedules)); scheduleOSNotifs(); }
+function saveDays(){ localStorage.setItem(KEYS.DAYS, JSON.stringify(st.days)); scheduleOSNotifs(); }
+function saveHist(){ localStorage.setItem(KEYS.HIST, JSON.stringify(st.histByDate)); }
+function saveTrig(){ localStorage.setItem(KEYS.TRIG, JSON.stringify(st.triggered)); }
+function saveFlash(){ localStorage.setItem(KEYS.FLASH, st.flash); }
+function saveTheme(){ localStorage.setItem(KEYS.THEME, st.theme); }
+
+// ---------- tema ----------
+function applyTheme(t){ if(!THEMES.includes(t)) return false; st.theme=t; document.documentElement.setAttribute('data-theme',t); document.getElementById('theme-select').value=t; saveTheme(); return true; }
+
+// ---------- toast ----------
+function toast(msg, type='info'){
+  const c=document.getElementById('toast-container'); const t=document.createElement('div');
+  const col={success:'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',warning:'bg-amber-950/95 border-amber-500/50 text-amber-200',error:'bg-rose-950/95 border-rose-500/50 text-rose-200',info:'bg-slate-900/95 border-slate-700 text-slate-200'};
+  t.className=`pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl backdrop-blur-md text-xs sm:text-sm font-medium transition-all duration-300 translate-y-2 opacity-0 ${col[type]||col.info}`;
+  t.textContent=msg; c.appendChild(t);
+  requestAnimationFrame(()=>t.classList.remove('translate-y-2','opacity-0'));
+  setTimeout(()=>{ t.classList.add('opacity-0','translate-y-2'); setTimeout(()=>t.remove(),300); },3500);
+}
+
+// ---------- keep-alive ----------
+function enableKeepAlive(){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return;
+    if(!st.audioCtx){ st.audioCtx=new AC(); const o=st.audioCtx.createOscillator(), g=st.audioCtx.createGain(); o.frequency.value=1; g.gain.value=0.00001; o.connect(g); g.connect(st.audioCtx.destination); o.start(); }
+    if(st.audioCtx.state==='suspended') st.audioCtx.resume();
+    if('mediaSession' in navigator){ navigator.mediaSession.metadata=new MediaMetadata({title:'Despertador de Ponto',artist:'Monitorando horários'}); navigator.mediaSession.playbackState='playing'; }
+    st.keepAlive=true;
+  }catch(e){}
+}
+
+// ---------- wake lock ----------
+async function reqWakeLock(silent=false){
+  if(!('wakeLock' in navigator)){ if(!silent) toast('Navegador sem bloqueio de suspensão de tela.','warning'); return false; }
+  try{ st.wl=await navigator.wakeLock.request('screen'); st.wlWanted=true; wlUI(true); st.wl.addEventListener('release',()=>{st.wl=null;wlUI(false);}); return true; }
+  catch(e){ wlUI(false); return false; }
+}
+async function toggleWakeLock(){
+  if(st.wl){ st.wlWanted=false; try{await st.wl.release();}catch(e){} st.wl=null; wlUI(false); toast('Tela Acesa desativada.','info'); }
+  else { if(await reqWakeLock(false)) toast('Tela mantida acesa com o app aberto.','success'); }
+}
+function wlUI(on){
+  const d=document.getElementById('wl-dot'), s=document.getElementById('wl-status');
+  if(on){ d.className='w-2 h-2 rounded-full bg-emerald-400 animate-pulse'; s.textContent='On'; s.className='font-semibold text-emerald-400'; }
+  else { d.className='w-2 h-2 rounded-full bg-slate-500'; s.textContent='Off'; s.className='font-semibold text-slate-400'; }
+}
+document.addEventListener('visibilitychange', async ()=>{
+  if(document.visibilityState==='visible'){
+    if(st.keepAlive && st.audioCtx && st.audioCtx.state==='suspended') st.audioCtx.resume();
+    if(st.wlWanted && !st.wl) await reqWakeLock(true);
+    tick();
+  }
+});
+
+// ---------- notificações ----------
+function notify(title, body, ts=null){
+  if(!('Notification' in window) || Notification.permission!=='granted') return;
+  const opt={ body, tag: ts?`ponto-${ts}`:'ponto-ativo', renotify:true, requireInteraction:true, silent:true, vibrate:[600,200,600,200,900,300] };
+  if(ts && 'showTrigger' in Notification.prototype && typeof TimestampTrigger!=='undefined'){ opt.showTrigger=new TimestampTrigger(ts); }
+  try{ new Notification(title, opt); }catch(e){}
+}
+function scheduleOSNotifs(){
+  if(!('Notification' in window) || Notification.permission!=='granted') return;
+  if(!('showTrigger' in Notification.prototype) || typeof TimestampTrigger==='undefined') return;
+  const now=new Date(), on=st.schedules.filter(a=>a.enabled);
+  for(let off=0; off<=1; off++){ const day=new Date(now); day.setDate(now.getDate()+off); if(!st.days.includes(day.getDay())) continue;
+    for(const a of on){ const t=timeToday(a.time,day); if(t.getTime()>now.getTime()) notify(`⚡ Ponto — ${a.name}`, `Horário: ${a.time}.`, t.getTime()); } }
+}
+async function activateLockMode(){
+  enableKeepAlive(); reqWakeLock(true);
+  if(!('Notification' in window)){ toast('Navegador sem notificações. Use "Alarme (.ics)".','warning'); lockUI(); return; }
+  if(Notification.permission==='granted'){ scheduleOSNotifs(); notify('✅ Despertador Ativo','Monitorando mesmo com a tela bloqueada.'); toast('Modo Tela Bloqueada ATIVO. Pode travar o celular.','success'); lockUI(); return; }
+  if(Notification.permission==='denied'){ toast('Notificações bloqueadas. Libere nas permissões do site.','error'); lockUI(); return; }
+  try{ const p=await Notification.requestPermission(); lockUI(); if(p==='granted'){ scheduleOSNotifs(); notify('✅ Despertador Ativo','Alerta de tela bloqueada pronto.'); toast('Notificações ativadas!','success'); } else toast('Permissão negada.','warning'); }
+  catch(e){ toast('Não foi possível pedir a permissão.','error'); lockUI(); }
+}
+function lockUI(){
+  const ok=('Notification' in window)&&Notification.permission==='granted'&&st.keepAlive;
+  const dot=document.getElementById('lock-dot'), txt=document.getElementById('lock-text');
+  if(ok){ dot.className='w-2 h-2 rounded-full bg-emerald-700 animate-pulse'; txt.textContent='Tela Bloqueada: ATIVA'; }
+  else { dot.className='w-2 h-2 rounded-full bg-slate-950'; txt.textContent='Ativar Tela Bloqueada'; }
+}
+
+// ---------- alerta tela cheia ----------
+function startVib(){ stopVib(); if(!('vibrate' in navigator))return; const p=[600,250,600,250,900,400]; try{navigator.vibrate(p); st.vibInt=setInterval(()=>navigator.vibrate(p),3100);}catch(e){} }
+function stopVib(){ if(st.vibInt){clearInterval(st.vibInt); st.vibInt=null;} if('vibrate' in navigator){try{navigator.vibrate(0);}catch(e){}} }
+function applyFlash(el){ el.classList.remove('flash-white','flash-amber','flash-fast'); el.classList.add(st.flash==='amber'?'flash-amber':st.flash==='fast'?'flash-fast':'flash-white'); }
+function fireAlert(obj, isTest=false){
+  st.activeAlert={ ...obj, isTest };
+  const el=document.getElementById('alert'); applyFlash(el);
+  document.getElementById('alert-name').textContent=obj.name;
+  document.getElementById('alert-time').textContent=obj.time;
+  document.getElementById('alert-clock').textContent=hms(new Date());
+  el.classList.remove('hidden'); el.classList.add('flex');
+  startVib(); reqWakeLock(true);
+  if(!isTest) notify(`⚡ Ponto — ${obj.name}`, `Horário: ${obj.time}. Toque para confirmar.`);
+}
+function closeAlert(){ stopVib(); st.activeAlert=null; const el=document.getElementById('alert'); el.classList.add('hidden'); el.classList.remove('flex'); }
+function alertRegister(){ if(!st.activeAlert)return; const t=st.activeAlert; closeAlert(); st.snooze=null; if(t.isTest){toast('Teste encerrado.','info');return;} recordPunch(t.name, t.time, 'No Alerta'); }
+function alertSnooze(){
+  if(!st.activeAlert)return; const t=st.activeAlert; closeAlert();
+  if(t.isTest){toast('Teste encerrado.','info');return;}
+  const until=Date.now()+5*60*1000;
+  st.snooze={ id:t.id, name:t.name.replace(' (Soneca)',''), scheduledTime:t.time, ts:until };
+  notify(`⚡ Ponto — ${st.snooze.name} (Soneca)`,'Soneca de 5 min concluída.', until);
+  toast(`Soneca ativada! Novo alerta às ${hm(new Date(until))}.`,'warning'); tick();
+}
+
+// ---------- registro / histórico ----------
+function recordPunch(name, scheduled, origin='Manual'){
+  const now=new Date(), k=dateKey(now), actual=hms(now);
+  let label='Registrado', type='ok';
+  if(scheduled && scheduled!=='--:--'){
+    const diff=Math.round((now.getTime()-timeToday(scheduled,now).getTime())/60000);
+    if(Math.abs(diff)<=5){label='No horário';type='ok';}
+    else if(diff<-5){label=`${Math.abs(diff)} min antes`;type='early';}
+    else{label=`+${diff} min após`;type='late';}
+  }
+  (st.histByDate[k]=st.histByDate[k]||[]).unshift({ id:'r'+Date.now(), name, scheduledTime:scheduled||'--:--', actualTime:actual, label, type, origin });
+  saveHist(); renderHist(); toast(`Ponto "${name}" registrado às ${actual}!`,'success');
+  return {name, actual, label};
+}
+function renderHist(){
+  const c=document.getElementById('history'), k=dateKey(), recs=st.histByDate[k]||[];
+  document.getElementById('hist-label').textContent=`Hoje, ${new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long'})} (${recs.length} ${recs.length===1?'registro':'registros'})`;
+  if(recs.length===0){ c.innerHTML=`<div class="text-center py-10 px-4 border border-dashed border-slate-800 rounded-2xl"><i data-lucide="clipboard-list" class="w-9 h-9 text-slate-600 mx-auto mb-2.5"></i><p class="text-sm font-medium text-slate-400">Nenhum ponto registrado hoje</p><p class="text-xs text-slate-500 mt-1">Use "Registrar Agora" ou aguarde o despertador.</p></div>`; lucide.createIcons(); return; }
+  const bs={ok:'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',early:'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',late:'bg-amber-500/15 text-amber-400 border-amber-500/30'};
+  c.innerHTML=recs.map(r=>`<div class="bg-slate-950/80 border border-slate-800/90 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+    <div class="min-w-0"><div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span><h4 class="text-sm font-bold text-white truncate">${esc(r.name)}</h4></div>
+    <div class="flex items-center gap-3 mt-1.5 text-xs text-slate-400"><span>Previsto: <strong class="font-mono text-slate-300">${r.scheduledTime}</strong></span><span>•</span><span>Batido: <strong class="font-mono text-emerald-400">${r.actualTime}</strong></span></div></div>
+    <span class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${bs[r.type]||bs.ok}">${r.label}</span></div>`).join('');
+  lucide.createIcons();
+}
+function copyHist(){
+  const k=dateKey(), recs=st.histByDate[k]||[]; if(!recs.length){toast('Nada para copiar hoje.','warning');return;}
+  const lines=[`📋 Resumo de Ponto - ${new Date().toLocaleDateString('pt-BR')}`];
+  [...recs].reverse().forEach(r=>lines.push(`• ${r.name}: ${r.actualTime} (Previsto: ${r.scheduledTime} | ${r.label})`));
+  const ta=document.createElement('textarea'); ta.value=lines.join('\n'); document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); toast('Resumo copiado!','success'); }catch(e){ toast('Não foi possível copiar.','warning'); }
+  document.body.removeChild(ta);
+}
+function clearHist(){ const k=dateKey(); if(!(st.histByDate[k]||[]).length){toast('Histórico de hoje já vazio.','info');return;} st.histByDate[k]=[]; saveHist(); renderHist(); toast('Histórico de hoje limpo.','info'); }
+
+// ---------- IA: cálculos ----------
+function expectedDailyMin(){
+  const t=st.schedules.filter(s=>s.enabled).map(s=>minutesFromHMS(s.time+':00')).sort((a,b)=>a-b);
+  let w=0; for(let i=0;i+1<t.length;i+=2) w+=t[i+1]-t[i]; return w;
+}
+function workedMinFromRecords(recs){
+  const t=recs.map(r=>minutesFromHMS(r.actualTime)).sort((a,b)=>a-b);
+  let w=0; for(let i=0;i+1<t.length;i+=2) w+=t[i+1]-t[i];
+  return { worked:w, complete: t.length>=2 && t.length%2===0, count:t.length };
+}
+function dayAnalysis(k=dateKey()){
+  const recs=st.histByDate[k]||[];
+  if(!recs.length) return 'Ainda não há pontos registrados hoje. Toque em "Registrar Agora" quando bater o ponto.';
+  const {worked, complete, count}=workedMinFromRecords(recs);
+  const exp=expectedDailyMin();
+  let msg=`📊 Resumo do dia: ${count} ponto(s) registrado(s).`;
+  if(!complete) msg+=` Falta bater a saída para fechar a conta (nº ímpar de pontos).`;
+  msg+=`\n• Trabalhado até agora: ${fmtMin(worked)}`;
+  if(exp>0){ msg+=`\n• Jornada prevista: ${fmtMin(exp)}`; if(complete){ const s=worked-exp; msg+=`\n• Saldo do dia: ${s>=0?'+':''}${fmtMin(s)} ${s>5?'(hora extra 🟠)':s<-5?'(faltou 🔴)':'(ok 🟢)'}`; } }
+  const late=recs.filter(r=>r.type==='late'); if(late.length) msg+=`\n• Atrasos: ${late.map(r=>r.name).join(', ')}`;
+  return msg;
+}
+function timeBank(){
+  const now=new Date(), exp=expectedDailyMin(); if(exp<=0) return 'Defina seus horários primeiro para eu calcular o banco de horas.';
+  let week=0, month=0, wDays=0, mDays=0;
+  const weekStart=new Date(now); weekStart.setDate(now.getDate()-6); weekStart.setHours(0,0,0,0);
+  for(const k in st.histByDate){
+    const recs=st.histByDate[k]; const {worked,complete}=workedMinFromRecords(recs); if(!complete) continue;
+    const d=new Date(k+'T12:00:00'); const bal=worked-exp;
+    if(d.getFullYear()===now.getFullYear() && d.getMonth()===now.getMonth()){ month+=bal; mDays++; }
+    if(d>=weekStart && d<=now){ week+=bal; wDays++; }
+  }
+  return `🏦 Banco de horas (dias completos):\n• Últimos 7 dias: ${week>=0?'+':''}${fmtMin(week)} (${wDays} dia(s))\n• Este mês: ${month>=0?'+':''}${fmtMin(month)} (${mDays} dia(s))\n• Jornada prevista por dia: ${fmtMin(exp)}`;
+}
+function nextPunchMsg(){
+  const n=findNext(new Date()); if(!n) return 'Nenhum ponto ativo. Ative um horário e um dia da semana.';
+  const rem=dur(Math.max(0,n.targetDate.getTime()-Date.now()));
+  const suf=n.dayOffset===1?' (amanhã)':n.dayOffset>1?` (em ${n.dayOffset} dias)`:'';
+  return `⏱️ Próximo ponto: ${n.name} às ${n.scheduledTime}${suf}. Faltam ${rem}.`;
+}
+
+// ---------- IA: chat ----------
+function addMsg(text, who='ai'){
+  const c=document.getElementById('chat'); const row=document.createElement('div');
+  const mine=who==='me';
+  row.className=`flex ${mine?'justify-end':'justify-start'}`;
+  row.innerHTML=`<div class="${mine?'bg-slate-800 text-slate-100':'a-bg'} max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-line shadow">${esc(text)}</div>`;
+  c.appendChild(row); c.scrollTop=c.scrollHeight;
+  if(who==='ai' && st.voiceOut) speak(text);
+}
+function speak(text){
+  try{ if(!('speechSynthesis' in window))return; const u=new SpeechSynthesisUtterance(text.replace(/[📊🏦⏱️🟠🔴🟢📋⚡✅•]/g,'')); u.lang='pt-BR'; u.rate=1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}
+}
+function handleCommand(raw){
+  const q=norm(raw);
+  if(!q) return;
+  // tema
+  if(q.includes('tema') || q.includes('cor') || q.includes('aparencia')){
+    const map={esmeralda:['esmeralda','verde','padrao'],azul:['azul','blue'],ambar:['ambar','amarelo','laranja','dourado'],roxo:['roxo','violeta','purple'],rosa:['rosa','pink','magenta']};
+    for(const t in map){ if(map[t].some(w=>q.includes(w))){ applyTheme(t); return addMsg(`🎨 Tema alterado para "${t}". Fica à vontade pra testar outros: azul, âmbar, roxo, rosa.`); } }
+    return addMsg('Qual tema? Diga por exemplo: "tema azul", "tema âmbar", "tema roxo" ou "tema rosa".');
+  }
+  // registrar
+  if(q.includes('registr')||q.includes('bati')||q.match(/\bmarca/)||q.includes('bater ponto')){
+    const n=findNext(new Date()); st.snooze=null;
+    const r = n ? recordPunch(n.name.replace(' (Soneca)',''), n.scheduledTime,'Assistente') : recordPunch('Ponto Avulso','--:--','Assistente');
+    tick(); return addMsg(`✅ Registrei "${r.name}" às ${r.actual} (${r.label}).`);
+  }
+  // banco de horas
+  if(q.includes('banco')||q.includes('saldo')||(q.includes('horas')&&(q.includes('mes')||q.includes('semana')||q.includes('total')))) return addMsg(timeBank());
+  // resumo / análise
+  if(q.includes('resumo')||q.includes('analis')||q.includes('relatorio')||(q.includes('dia')&&!q.includes('proximo'))) return addMsg(dayAnalysis());
+  // hora extra
+  if(q.includes('extra')){ const a=dayAnalysis(); return addMsg(a); }
+  // próximo / quanto falta
+  if(q.includes('proximo')||q.includes('falta')||q.includes('quando')) return addMsg(nextPunchMsg());
+  // limpar
+  if(q.includes('limpar')||q.includes('apagar')){ clearHist(); return addMsg('🧹 Limpei os registros de hoje.'); }
+  // horas atuais
+  if(q.includes('que horas')||q.includes('hora agora')||q.includes('horario')) return addMsg(`🕐 Agora são ${hms(new Date())}.`);
+  // saudação
+  if(q.match(/\b(ola|oi|bom dia|boa tarde|boa noite|eai|opa)\b/)) return addMsg(`Olá! Sou seu assistente offline. ${nextPunchMsg()}`);
+  // ajuda
+  if(q.includes('ajuda')||q.includes('help')||q.includes('o que voce faz')||q.includes('comando')){
+    return addMsg('Posso: \n• "resumo do dia" — analisa seus pontos\n• "banco de horas" — saldo da semana/mês\n• "quanto falta" — próximo ponto\n• "registrar ponto" — bate o ponto agora\n• "tema azul/âmbar/roxo/rosa" — muda a cor\n• "que horas são" — relógio\nTudo offline, sem internet.');
+  }
+  return addMsg('Não entendi. Tente: "resumo do dia", "banco de horas", "quanto falta", "registrar ponto" ou "tema azul". Diga "ajuda" para ver tudo.');
+}
+
+// ---------- voz (entrada) ----------
+function initVoice(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return;
+  st.recog=new SR(); st.recog.lang='pt-BR'; st.recog.interimResults=false; st.recog.maxAlternatives=1;
+  st.recog.onresult=e=>{ const t=e.results[0][0].transcript; document.getElementById('chat-input').value=t; addMsg(t,'me'); handleCommand(t); };
+  st.recog.onerror=e=>{ toast('Voz indisponível (pode precisar de internet neste aparelho). Use o texto.','warning'); };
+  st.recog.onend=()=>{ document.getElementById('btn-mic').classList.remove('a-bg'); };
+}
+function startVoice(){ if(!st.recog){ toast('Este navegador não tem reconhecimento de voz. Use o texto.','warning'); return; } try{ document.getElementById('btn-mic').classList.add('a-bg'); st.recog.start(); }catch(e){} }
+
+// ---------- dias / horários ----------
+function renderDays(){
+  const c=document.getElementById('weekdays'), today=new Date().getDay();
+  c.innerHTML=WD.map(d=>{ const on=st.days.includes(d.i), isT=d.i===today;
+    return `<button type="button" data-day="${d.i}" title="${d.f}" class="wd-btn py-2.5 px-1 rounded-xl border text-xs sm:text-sm font-bold transition flex flex-col items-center gap-1 ${on?'bg-slate-800 border-slate-600 text-white':'bg-slate-950 border-slate-800 text-slate-500 hover:border-slate-700'}"><span>${d.s}</span><span class="w-1.5 h-1.5 rounded-full ${isT?'a-bg':'bg-transparent'}"></span></button>`;
+  }).join('');
+  const b=document.getElementById('today-badge');
+  if(st.days.includes(today)){ b.className='px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-600 text-xs font-semibold text-white'; b.textContent='Ativo Hoje'; }
+  else { b.className='px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-400'; b.textContent='Folga Hoje'; }
+  const sum=document.getElementById('days-summary');
+  if(st.days.length===7) sum.textContent='Todos os dias';
+  else if(st.days.length===0) sum.textContent='Nenhum dia';
+  else if(st.days.length===5 && [1,2,3,4,5].every(d=>st.days.includes(d))) sum.textContent='Seg a Sex';
+  else sum.textContent=WD.filter(d=>st.days.includes(d.i)).map(d=>d.s).join(', ');
+  c.querySelectorAll('.wd-btn').forEach(btn=>btn.addEventListener('click',()=>{ const d=Number(btn.dataset.day); st.days = st.days.includes(d) ? st.days.filter(x=>x!==d) : [...st.days,d]; saveDays(); renderDays(); tick(); }));
+}
+function renderSched(){
+  const c=document.getElementById('schedules');
+  if(!st.schedules.length){ c.innerHTML=`<div class="text-center py-8 px-4 border border-dashed border-slate-800 rounded-2xl"><p class="text-sm text-slate-400">Nenhum horário configurado.</p><p class="text-xs text-slate-500 mt-1">Adicione abaixo ou toque em "Padrão".</p></div>`; return; }
+  c.innerHTML=st.schedules.map(it=>`<div class="bg-slate-950/90 border ${it.enabled?'border-slate-800 hover:border-slate-700':'border-slate-800/50 opacity-60'} rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition">
+    <div class="flex items-center gap-3 flex-1 min-w-0">
+      <label class="relative inline-flex items-center cursor-pointer shrink-0"><input type="checkbox" data-act="toggle" data-id="${it.id}" class="sr-only peer" ${it.enabled?'checked':''}><div class="w-11 h-6 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-300 after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500 peer-checked:after:bg-slate-950"></div></label>
+      <input type="text" data-act="name" data-id="${it.id}" value="${esc(it.name)}" aria-label="Nome" class="w-full bg-transparent hover:bg-slate-900 focus:bg-slate-900 border border-transparent focus:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm sm:text-base font-semibold text-white outline-none transition truncate">
+    </div>
+    <div class="flex items-center justify-between sm:justify-end gap-2.5 pl-14 sm:pl-0">
+      <input type="time" data-act="time" data-id="${it.id}" value="${it.time}" aria-label="Horário" class="bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-1.5 font-mono text-sm sm:text-base font-bold text-cyan-300 outline-none transition">
+      <button type="button" data-act="del" data-id="${it.id}" title="Excluir" class="p-2 rounded-xl bg-slate-900 hover:bg-red-950/70 border border-slate-800 hover:border-red-500/40 text-slate-400 hover:text-red-400 transition"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+    </div></div>`).join('');
+  lucide.createIcons();
+  c.querySelectorAll('[data-act="toggle"]').forEach(el=>el.addEventListener('change',e=>{ const it=st.schedules.find(s=>s.id===e.target.dataset.id); if(it){it.enabled=e.target.checked; saveSched(); renderSched(); tick();} }));
+  c.querySelectorAll('[data-act="name"]').forEach(el=>el.addEventListener('change',e=>{ const it=st.schedules.find(s=>s.id===e.target.dataset.id), v=e.target.value.trim(); if(it&&v){it.name=v; saveSched(); tick(); toast('Nome atualizado.','info');} else if(it) e.target.value=it.name; }));
+  c.querySelectorAll('[data-act="time"]').forEach(el=>el.addEventListener('change',e=>{ const it=st.schedules.find(s=>s.id===e.target.dataset.id); if(it&&e.target.value){it.time=e.target.value; saveSched(); renderSched(); tick(); toast(`Horário atualizado para ${it.time}.`,'info');} }));
+  c.querySelectorAll('[data-act="del"]').forEach(el=>el.addEventListener('click',e=>{ const id=e.currentTarget.dataset.id; st.schedules=st.schedules.filter(s=>s.id!==id); saveSched(); renderSched(); tick(); toast('Horário removido.','info'); }));
+}
+
+// ---------- próximo ponto ----------
+function findNext(now){
+  if(st.snooze){ const start=st.snooze.ts-5*60*1000; return { id:st.snooze.id, name:`${st.snooze.name} (Soneca)`, scheduledTime:hm(new Date(st.snooze.ts)), targetDate:new Date(st.snooze.ts), prevDate:new Date(start), isSnooze:true, dayOffset:0 }; }
+  const on=st.schedules.filter(s=>s.enabled); if(!on.length || !st.days.length) return null;
+  for(let off=0; off<=7; off++){ const day=new Date(now); day.setDate(now.getDate()+off); if(!st.days.includes(day.getDay())) continue;
+    for(let i=0;i<on.length;i++){ const s=on[i], t=timeToday(s.time,day);
+      if(t.getTime()>now.getTime()){ let prev=new Date(t.getTime()-4*3600*1000); if(i>0) prev=timeToday(on[i-1].time,day); else if(off===0){ prev=new Date(now); prev.setHours(0,0,0,0); } return { id:s.id, name:s.name, scheduledTime:s.time, targetDate:t, prevDate:prev, isSnooze:false, dayOffset:off }; } } }
+  return null;
+}
+
+// ---------- loop ----------
+function tick(){
+  const now=new Date(), k=dateKey(now);
+  if(k!==st.lastDateKey){ st.lastDateKey=k; st.triggered={}; saveTrig(); renderDays(); renderHist(); }
+  document.getElementById('clock').textContent=hms(now);
+  if(st.activeAlert) document.getElementById('alert-clock').textContent=hms(now);
+  document.getElementById('date').textContent=now.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  if(st.snooze && now.getTime()>=st.snooze.ts && !st.activeAlert){ const s=st.snooze; st.snooze=null; fireAlert({id:s.id,name:s.name,time:s.scheduledTime},false); }
+  if(st.days.includes(now.getDay()) && now.getSeconds()===0 && !st.activeAlert){ const cur=hm(now);
+    st.schedules.forEach(s=>{ if(s.enabled && s.time===cur){ const key=`${k}_${s.id}_${cur}`; if(!st.triggered[key]){ st.triggered[key]=true; saveTrig(); fireAlert({id:s.id,name:s.name,time:s.time},false); } } }); }
+  const next=findNext(now);
+  const nm=document.getElementById('next-name'), tm=document.getElementById('next-time'), cd=document.getElementById('countdown'), pr=document.getElementById('progress'), pc=document.getElementById('next-pct'), sb=document.getElementById('snooze-badge');
+  if(!next){ nm.textContent='Nenhum ponto ativo'; tm.textContent='--:--'; cd.textContent='--:--:--'; pr.style.width='0%'; pc.textContent='0%'; sb.classList.add('hidden'); return; }
+  sb.classList.toggle('hidden', !next.isSnooze);
+  const suf = next.dayOffset===1 ? ' (Amanhã)' : (next.dayOffset>1 ? ` (em ${next.dayOffset} dias)` : '');
+  nm.textContent=next.name; tm.textContent=`${next.scheduledTime}${suf}`;
+  cd.textContent=dur(Math.max(0,next.targetDate.getTime()-now.getTime()));
+  const span=Math.max(1000,next.targetDate.getTime()-next.prevDate.getTime()), elp=Math.max(0,now.getTime()-next.prevDate.getTime());
+  const pct=Math.min(100,Math.max(0,Math.round(elp/span*100))); pr.style.width=`${pct}%`; pc.textContent=`${pct}%`;
+}
+
+// ---------- ICS ----------
+function exportICS(){
+  const on=st.schedules.filter(a=>a.enabled); if(!on.length){toast('Ative um horário para exportar.','error');return;}
+  const map=['SU','MO','TU','WE','TH','FR','SA'], by=st.days.map(d=>map[d]).join(',')||'MO,TU,WE,TH,FR';
+  const now=new Date(), dp=`${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}`;
+  let L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Despertador de Ponto//PT-BR','CALSCALE:GREGORIAN'];
+  on.forEach((a,i)=>{ const [h,m]=a.time.split(':'); L.push('BEGIN:VEVENT',`UID:dp-${a.id}-${i}@local`,`DTSTAMP:${dp}T000000Z`,`DTSTART:${dp}T${h}${m}00`,`DTEND:${dp}T${h}${m}00`,`RRULE:FREQ=WEEKLY;BYDAY=${by}`,`SUMMARY:⏰ Ponto: ${a.name}`,'BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY',`DESCRIPTION:Hora de bater o ponto: ${a.name}`,'END:VALARM','END:VEVENT'); });
+  L.push('END:VCALENDAR');
+  const blob=new Blob([L.join('\r\n')],{type:'text/calendar;charset=utf-8'}), url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url; a.download='horarios_ponto.ics'; a.click(); URL.revokeObjectURL(url);
+  toast('Arquivo .ics baixado! Abra-o para salvar no calendário/alarme do sistema.','success');
+}
+
+// ---------- init ----------
+function init(){
+  load(); applyTheme(st.theme); renderDays(); renderSched(); renderHist(); tick(); lockUI();
+  document.getElementById('flash-style').value=st.flash;
+  setInterval(tick,1000); reqWakeLock(true);
+  if('Notification' in window && Notification.permission==='granted') scheduleOSNotifs();
+  initVoice();
+
+  document.getElementById('btn-lock').addEventListener('click',activateLockMode);
+  document.getElementById('btn-wakelock').addEventListener('click',toggleWakeLock);
+  document.getElementById('btn-ics').addEventListener('click',exportICS);
+  document.getElementById('btn-test').addEventListener('click',()=>fireAlert({id:'test',name:'Teste de Alerta Visual',time:hm(new Date())},true));
+  document.getElementById('btn-register').addEventListener('click',alertRegister);
+  document.getElementById('btn-snooze').addEventListener('click',alertSnooze);
+  document.getElementById('btn-copy').addEventListener('click',copyHist);
+  document.getElementById('btn-clear').addEventListener('click',clearHist);
+  document.getElementById('flash-style').addEventListener('change',e=>{ st.flash=e.target.value; saveFlash(); toast('Estilo do flash atualizado.','info'); });
+  document.getElementById('theme-select').addEventListener('change',e=>{ applyTheme(e.target.value); });
+  document.getElementById('voice-out').addEventListener('change',e=>{ st.voiceOut=e.target.checked; if(e.target.checked) speak('Respostas por voz ativadas.'); });
+
+  document.getElementById('btn-quick-reg').addEventListener('click',()=>{ const n=findNext(new Date()); if(n){ st.snooze=null; recordPunch(n.name.replace(' (Soneca)',''), n.scheduledTime, 'Manual'); tick(); } else recordPunch('Ponto Avulso','--:--','Manual'); });
+  document.getElementById('btn-quick-snooze').addEventListener('click',()=>{ const n=findNext(new Date()), base=n?n.name.replace(' (Soneca)',''):'Ponto Adiado', until=Date.now()+5*60*1000; st.snooze={id:n?n.id:'man',name:base,scheduledTime:hm(new Date(until)),ts:until}; toast(`Soneca de 5 min para "${base}".`,'warning'); tick(); });
+
+  document.getElementById('add-form').addEventListener('submit',e=>{ e.preventDefault(); const nm=document.getElementById('add-name'), tm=document.getElementById('add-time'); const name=nm.value.trim(), time=tm.value; if(!name||!time)return; st.schedules.push({id:'c'+Date.now(),name,time,enabled:true}); saveSched(); renderSched(); tick(); nm.value=''; toast(`Horário "${name}" (${time}) adicionado!`,'success'); });
+  document.getElementById('btn-restore').addEventListener('click',()=>{ st.schedules=JSON.parse(JSON.stringify(DEFAULTS)); saveSched(); renderSched(); tick(); toast('Horários padrão restaurados!','success'); });
+
+  // chat
+  document.getElementById('chat-form').addEventListener('submit',e=>{ e.preventDefault(); const inp=document.getElementById('chat-input'); const v=inp.value.trim(); if(!v)return; addMsg(v,'me'); inp.value=''; handleCommand(v); });
+  document.getElementById('btn-mic').addEventListener('click',startVoice);
+  const chips=['Resumo do dia','Banco de horas','Quanto falta','Registrar ponto','Tema azul','Ajuda'];
+  const cc=document.getElementById('chips'); cc.innerHTML=chips.map(c=>`<button type="button" class="chip px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300 transition">${c}</button>`).join('');
+  cc.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{ addMsg(b.textContent,'me'); handleCommand(b.textContent); }));
+
+  addMsg(`Olá! Sou seu assistente offline. ${nextPunchMsg()} Diga "ajuda" para ver o que eu faço.`);
+  lucide.createIcons();
+}
+window.addEventListener('DOMContentLoaded', init);
+if('serviceWorker' in navigator){ window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }); }
+</script>
+</body>
+</html>
