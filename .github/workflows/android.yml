@@ -1,0 +1,98 @@
+# Compila o Despertador HPS com IA para Android.
+#  - push na main: gera o APK e o .aab (ficam em Actions › Artifacts)
+#  - tag v*: também publica uma Release com o APK
+# Baixar o .aab da Play Store:  gh run download -R evangelistabrasil/despertador-hps -n loja-android -D ~/despertador-loja
+name: Construir Despertador HPS (Android)
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "index.html", ".github/workflows/android.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+      KEYSTORE_SENHA: ${{ secrets.KEYSTORE_SENHA }}
+      VERSAO_CODIGO: ${{ github.run_number }}
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Página offline do app (Tailwind, ícones e fontes locais)
+        working-directory: .
+        run: python3 android/preparar_web.py
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Número da versão
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then V="${GITHUB_REF_NAME#v}"; else V="1.0.${{ github.run_number }}"; fi
+          echo "VERSAO_NOME=$V" >> "$GITHUB_ENV"
+          echo "Versão $V (código ${{ github.run_number }})"
+
+      - name: Compilar e assinar
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/chave.jks"
+            export KEYSTORE_ARQUIVO="$RUNNER_TEMP/chave.jks"
+            gradle --no-daemon assembleRelease bundleRelease
+            cp app/build/outputs/apk/release/app-release.apk Despertador-HPS.apk
+            cp app/build/outputs/bundle/release/app-release.aab Despertador-HPS-playstore.aab
+            rm -f "$KEYSTORE_ARQUIVO"
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$BT/apksigner" verify --print-certs Despertador-HPS.apk | head -3
+          else
+            echo "::warning::Sem chave de assinatura (segredos KEYSTORE_B64/KEYSTORE_SENHA): gerando só um APK de teste (debug)."
+            gradle --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk Despertador-HPS.apk
+          fi
+          ls -la Despertador-HPS*
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: app-android
+          path: android/Despertador-HPS.apk
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: loja-android
+          path: android/Despertador-HPS-playstore.aab
+          if-no-files-found: ignore
+
+      # Deixa o .aab no ramo "loja" para enviar à Play Store (só a versão assinada)
+      - name: Publicar o .aab no ramo loja
+        if: env.KEYSTORE_B64 != '' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          D=$(mktemp -d); mkdir -p "$D/loja"; cp Despertador-HPS-playstore.aab "$D/loja/"
+          cd "$D" && git init -q -b loja && git add -f loja
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Despertador-HPS-playstore.aab versão $VERSAO_NOME"
+          git push -f -q "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" loja
+          echo "Enviado para o ramo loja"
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" Despertador-HPS.apk --title "Despertador HPS $GITHUB_REF_NAME" --notes "Instale o Despertador-HPS.apk no Android." || gh release upload "$GITHUB_REF_NAME" Despertador-HPS.apk --clobber

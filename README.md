@@ -27,3 +27,10 @@ python3 -m http.server 8080
 
 ## Tecnologias
 HTML + Tailwind (CDN) + JavaScript puro, Service Worker e Web App Manifest. Sem back-end.
+
+## App Android (Play Store)
+A pasta `android/` tem a versão nativa para Android (pacote `com.evangelistapsilva.despertador`):
+- `android/preparar_web.py` monta a página offline (Tailwind compilado, ícones e fontes locais) a partir do `index.html`.
+- `android/android.js` troca os recursos do navegador pelos do Android: alarme do sistema na hora exata (mesmo com o app fechado), alerta em tela cheia na tela bloqueada, vibração, voz e tela acesa.
+- O GitHub Actions (`.github/workflows/android.yml`) gera o APK e o `.aab` assinados e deixa o `.aab` no ramo `loja`.
+- Política de privacidade: https://evangelistabrasil.github.io/despertador-hps/privacidade.html
