@@ -8,6 +8,9 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 
 import org.json.JSONArray;
@@ -18,6 +21,7 @@ import java.util.Calendar;
 /** Calcula o próximo ponto e agenda um alarme do sistema (AlarmManager.setAlarmClock). */
 public final class Agenda {
     static final String CANAL_ALARME = "alarme_ponto";
+    static final String CANAL_ALARME_SOM = "alarme_ponto_som";
     static final int NOTIF_ALARME = 10;
     static final long[] VIBRAR = {0, 600, 250, 600, 250, 900, 400};
 
@@ -122,6 +126,22 @@ public final class Agenda {
         }
     }
 
+    /** O usuário escolheu "Tela, vibração e som"? */
+    static boolean comSom(Context c) {
+        try {
+            return new JSONObject(prefs(c).getString("json", "{}")).optBoolean("som", false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static Uri toqueAlarme() {
+        Uri u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+        if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        return u;
+    }
+
     static void canais(Context c) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -133,10 +153,24 @@ public final class Agenda {
         canal.setBypassDnd(true);
         canal.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(canal);
+
+        NotificationChannel som = new NotificationChannel(CANAL_ALARME_SOM, "Alarme de ponto com som", NotificationManager.IMPORTANCE_HIGH);
+        som.setDescription("Alerta com som de alarme e vibração na hora de bater o ponto");
+        som.setSound(toqueAlarme(), new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build());
+        som.enableVibration(true);
+        som.setVibrationPattern(VIBRAR);
+        som.setBypassDnd(true);
+        som.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(som);
     }
 
     @SuppressWarnings("deprecation")
-    static Notification.Builder construtor(Context c) {
-        return Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CANAL_ALARME) : new Notification.Builder(c);
+    static Notification.Builder construtor(Context c, boolean som) {
+        return Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(c, som ? CANAL_ALARME_SOM : CANAL_ALARME)
+                : new Notification.Builder(c);
     }
 }

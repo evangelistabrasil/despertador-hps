@@ -43,7 +43,7 @@
 <!-- ALERTA EM TELA CHEIA -->
 <div id="alert" class="fixed inset-0 z-50 hidden flex-col items-center justify-between p-6 sm:p-10 select-none flash-white">
   <div class="w-full max-w-2xl flex items-center justify-between bg-black/40 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/20">
-    <span class="text-xs sm:text-sm font-bold uppercase tracking-widest">Alerta Silencioso • Vibração</span>
+    <span id="alert-mode" class="text-xs sm:text-sm font-bold uppercase tracking-widest">Alerta Silencioso • Vibração</span>
     <span id="alert-clock" class="font-mono font-bold text-base sm:text-lg">00:00:00</span>
   </div>
   <div class="text-center my-auto max-w-2xl w-full bg-black/50 backdrop-blur-md p-6 sm:p-10 rounded-3xl border-2 border-white/30 shadow-2xl">
@@ -190,6 +190,10 @@
             <option value="amber">Flash Âmbar</option>
             <option value="fast">Pulso Rápido</option>
           </select>
+          <select id="alert-sound" title="Como o alerta avisa" class="bg-slate-800 border border-slate-700 text-white text-xs rounded-xl px-2.5 py-2 outline-none">
+            <option value="silencioso">Só tela e vibração</option>
+            <option value="som">Tela, vibração e som</option>
+          </select>
           <button id="btn-restore" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Padrão</span></button>
         </div>
       </div>
@@ -238,7 +242,7 @@
 </main>
 
 <script>
-const KEYS = { SCHED:'dp_sched_v6', DAYS:'dp_days_v6', HIST:'dp_hist_v6', FLASH:'dp_flash_v6', TRIG:'dp_trig_v6', THEME:'dp_theme_v6', WORK:'dp_work_v6' };
+const KEYS = { SCHED:'dp_sched_v6', DAYS:'dp_days_v6', HIST:'dp_hist_v6', FLASH:'dp_flash_v6', SOM:'dp_som_v6', TRIG:'dp_trig_v6', THEME:'dp_theme_v6', WORK:'dp_work_v6' };
 const DEFAULTS = [
   { id:'def-1', name:'Entrada / Manhã',     time:'08:00', enabled:true },
   { id:'def-2', name:'Saída / Almoço',      time:'12:00', enabled:true },
@@ -277,6 +281,7 @@ function load(){
     st.histByDate= JSON.parse(localStorage.getItem(KEYS.HIST))  || {};
     st.triggered = JSON.parse(localStorage.getItem(KEYS.TRIG))  || {};
     st.flash     = localStorage.getItem(KEYS.FLASH) || 'white';
+    st.som       = localStorage.getItem(KEYS.SOM) || 'silencioso';
     st.theme     = localStorage.getItem(KEYS.THEME) || 'esmeralda';
     st.workdayMin= parseInt(localStorage.getItem(KEYS.WORK))||0;
   }catch(e){ st.schedules = JSON.parse(JSON.stringify(DEFAULTS)); }
@@ -287,6 +292,7 @@ function saveDays(){ localStorage.setItem(KEYS.DAYS, JSON.stringify(st.days)); s
 function saveHist(){ localStorage.setItem(KEYS.HIST, JSON.stringify(st.histByDate)); }
 function saveTrig(){ localStorage.setItem(KEYS.TRIG, JSON.stringify(st.triggered)); }
 function saveFlash(){ localStorage.setItem(KEYS.FLASH, st.flash); }
+function saveSom(){ localStorage.setItem(KEYS.SOM, st.som); scheduleOSNotifs(); }
 function saveTheme(){ localStorage.setItem(KEYS.THEME, st.theme); }
 function saveWork(){ localStorage.setItem(KEYS.WORK, String(st.workdayMin)); }
 
@@ -369,6 +375,11 @@ function lockUI(){
 // ---------- alerta tela cheia ----------
 function startVib(){ stopVib(); if(!('vibrate' in navigator))return; const p=[600,250,600,250,900,400]; try{navigator.vibrate(p); st.vibInt=setInterval(()=>navigator.vibrate(p),3100);}catch(e){} }
 function stopVib(){ if(st.vibInt){clearInterval(st.vibInt); st.vibInt=null;} if('vibrate' in navigator){try{navigator.vibrate(0);}catch(e){}} }
+function startSom(){ stopSom(); if(st.som!=='som') return;
+  try{ const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return; st.somCtx=st.somCtx||new AC(); if(st.somCtx.state==='suspended') st.somCtx.resume();
+    const bip=()=>{ const c=st.somCtx, t=c.currentTime; [0,0.25,0.5].forEach(d=>{ const o=c.createOscillator(), g=c.createGain(); o.type='square'; o.frequency.value=880; g.gain.setValueAtTime(0.0001,t+d); g.gain.exponentialRampToValueAtTime(0.3,t+d+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+d+0.18); o.connect(g); g.connect(c.destination); o.start(t+d); o.stop(t+d+0.2); }); };
+    bip(); st.somInt=setInterval(bip,1200); }catch(e){} }
+function stopSom(){ if(st.somInt){ clearInterval(st.somInt); st.somInt=null; } }
 function applyFlash(el){ el.classList.remove('flash-white','flash-amber','flash-fast'); el.classList.add(st.flash==='amber'?'flash-amber':st.flash==='fast'?'flash-fast':'flash-white'); }
 function fireAlert(obj, isTest=false){
   st.activeAlert={ ...obj, isTest };
@@ -377,10 +388,11 @@ function fireAlert(obj, isTest=false){
   document.getElementById('alert-time').textContent=obj.time;
   document.getElementById('alert-clock').textContent=hms(new Date());
   el.classList.remove('hidden'); el.classList.add('flex');
-  startVib(); reqWakeLock(true);
+  document.getElementById('alert-mode').textContent = st.som==='som' ? 'Alerta com Som • Vibração' : 'Alerta Silencioso • Vibração';
+  startVib(); startSom(); reqWakeLock(true);
   if(!isTest) notify(`⚡ Ponto — ${obj.name}`, `Horário: ${obj.time}. Toque para confirmar.`);
 }
-function closeAlert(){ stopVib(); st.activeAlert=null; const el=document.getElementById('alert'); el.classList.add('hidden'); el.classList.remove('flex'); }
+function closeAlert(){ stopVib(); stopSom(); st.activeAlert=null; const el=document.getElementById('alert'); el.classList.add('hidden'); el.classList.remove('flex'); }
 function alertRegister(){ if(!st.activeAlert)return; const t=st.activeAlert; closeAlert(); st.snooze=null; if(t.isTest){toast('Teste encerrado.','info');return;} recordPunch(t.name, t.time, 'No Alerta'); }
 function alertSnooze(){
   if(!st.activeAlert)return; const t=st.activeAlert; closeAlert();
@@ -618,6 +630,7 @@ function exportICS(){
 function init(){
   load(); applyTheme(st.theme); renderDays(); renderSched(); renderHist(); tick(); lockUI();
   document.getElementById('flash-style').value=st.flash;
+  document.getElementById('alert-sound').value=st.som;
   setInterval(tick,1000); reqWakeLock(true);
   if('Notification' in window && Notification.permission==='granted') scheduleOSNotifs();
   initVoice();
@@ -631,6 +644,7 @@ function init(){
   document.getElementById('btn-copy').addEventListener('click',copyHist);
   document.getElementById('btn-clear').addEventListener('click',clearHist);
   document.getElementById('flash-style').addEventListener('change',e=>{ st.flash=e.target.value; saveFlash(); toast('Estilo do flash atualizado.','info'); });
+  document.getElementById('alert-sound').addEventListener('change',e=>{ st.som=e.target.value; saveSom(); toast(st.som==='som'?'O alerta vai tocar som, piscar e vibrar.':'O alerta vai só piscar e vibrar, sem som.','info'); });
   document.getElementById('theme-select').addEventListener('change',e=>{ applyTheme(e.target.value); });
   document.getElementById('voice-out').addEventListener('change',e=>{ st.voiceOut=e.target.checked; if(e.target.checked) speak('Respostas por voz ativadas.'); });
 

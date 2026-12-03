@@ -16,6 +16,7 @@
         A.agendar(JSON.stringify({
           schedules: st.schedules.map(s => ({ id: s.id, name: s.name, time: s.time, enabled: !!s.enabled })),
           days: st.days,
+          som: st.som === 'som',
           snooze: st.snooze ? { id: st.snooze.id, name: st.snooze.name, time: st.snooze.scheduledTime, ts: st.snooze.ts } : null
         }));
       } catch (e) {}
@@ -50,6 +51,10 @@
   // --- vibração ---
   window.startVib = function () { A.vibrar(true); };
   window.stopVib = function () { A.vibrar(false); };
+
+  // --- som do alarme (toque de alarme do Android, em volume de alarme) ---
+  window.startSom = function () { if (st.som === 'som') A.som(true); };
+  window.stopSom = function () { A.som(false); };
 
   // --- voz ---
   window.speak = function (text) { try { A.falar(String(text).replace(/[📊🏦⏱️🟠🔴🟢📋⚡✅•🎨🧹🕐]/gu, '')); } catch (e) {} };

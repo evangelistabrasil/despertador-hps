@@ -6,6 +6,9 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -41,6 +44,7 @@ public class MainActivity extends Activity {
     private String alarmePendente = null;
     private TextToSpeech tts;
     private boolean ttsPronto = false;
+    private Ringtone toque;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -232,9 +236,27 @@ public class MainActivity extends Activity {
         else v.vibrate(padrao, 0);
     }
 
+    // ---------- som do alarme ----------
+    private void som(boolean ligar) {
+        if (toque != null) {
+            toque.stop();
+            toque = null;
+        }
+        if (!ligar) return;
+        toque = RingtoneManager.getRingtone(this, Agenda.toqueAlarme());
+        if (toque == null) return;
+        toque.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build());
+        if (Build.VERSION.SDK_INT >= 28) toque.setLooping(true);
+        toque.play();
+    }
+
     @Override
     protected void onDestroy() {
         vibrar(false);
+        som(false);
         if (tts != null) tts.shutdown();
         if (web != null) {
             web.destroy();
@@ -271,6 +293,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void vibrar(boolean ligar) {
             runOnUiThread(() -> MainActivity.this.vibrar(ligar));
+        }
+
+        @JavascriptInterface
+        public void som(boolean ligar) {
+            runOnUiThread(() -> MainActivity.this.som(ligar));
         }
 
         @JavascriptInterface

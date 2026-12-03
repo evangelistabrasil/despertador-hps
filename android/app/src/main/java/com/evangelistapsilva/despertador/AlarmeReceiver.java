@@ -33,7 +33,8 @@ public class AlarmeReceiver extends BroadcastReceiver {
         PendingIntent pi = PendingIntent.getActivity(c, 3, abrir,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        Notification n = Agenda.construtor(c)
+        boolean som = Agenda.comSom(c);
+        Notification.Builder b = Agenda.construtor(c, som)
                 .setSmallIcon(R.drawable.ic_notificacao)
                 .setContentTitle("⚡ Ponto — " + nome)
                 .setContentText("Horário: " + hora + ". Toque para confirmar.")
@@ -43,8 +44,14 @@ public class AlarmeReceiver extends BroadcastReceiver {
                 .setVibrate(Agenda.VIBRAR)
                 .setAutoCancel(true)
                 .setContentIntent(pi)
-                .setFullScreenIntent(pi, true)
-                .build();
+                .setFullScreenIntent(pi, true);
+        if (som) {
+            b.setSound(Agenda.toqueAlarme(), new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
+        }
+        Notification n = b.build();
+        // Repete o som/vibração até a pessoa abrir o alerta
+        n.flags |= Notification.FLAG_INSISTENT;
         try {
             ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(Agenda.NOTIF_ALARME, n);
         } catch (SecurityException ignored) {
