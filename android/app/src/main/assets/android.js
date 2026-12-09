@@ -1,7 +1,7 @@
 // Ponte do Despertador HPS com IA para o app Android.
 // Carregado depois do script principal: troca os recursos de navegador (notificações web,
 // vibração, voz, tela acesa) pelos recursos nativos do Android (window.DespAndroid).
-// Made by Evangelista P. Silva
+// Made by Evangelista PS
 (function () {
   const A = window.DespAndroid;
   if (!A) return;
