@@ -5,7 +5,7 @@ Troca os recursos da internet (Tailwind CDN, ícones Lucide, Google Fonts) por a
 locais, para o app funcionar 100% offline, e acrescenta a ponte nativa (android.js).
 
 Uso (precisa de Node/npm):  python3 android/preparar_web.py
-Made by Evangelista P. Silva
+Made by Evangelista PS
 """
 import json
 import os
