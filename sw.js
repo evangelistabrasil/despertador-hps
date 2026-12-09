@@ -1,5 +1,5 @@
 // Service Worker - Despertador HPS com IA
-// Made by Evangelista P. Silva
+// Made by Evangelista PS
 const CACHE = 'despertador-hps-v6';
 const LOCAL = [
   './',

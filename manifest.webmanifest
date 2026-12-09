@@ -1,7 +1,7 @@
 {
   "name": "Despertador HPS com IA",
   "short_name": "Despertador HPS",
-  "description": "Controle de jornada e ponto com assistente offline. Made by Evangelista P. Silva.",
+  "description": "Controle de jornada e ponto com assistente offline. Made by Evangelista PS.",
   "lang": "pt-BR",
   "start_url": "./index.html",
   "scope": "./",

@@ -2,7 +2,7 @@
 
 Controle de jornada e ponto, com **assistente de IA offline**, alerta visual silencioso e temas. 100% local, sem servidor.
 
-> Made by **Evangelista P. Silva**
+> Made by **Evangelista PS**
 
 ## Recursos
 - Relógio em tempo real, dias ativos da semana e painel de **próximo ponto** com contagem regressiva e barra de progresso.
